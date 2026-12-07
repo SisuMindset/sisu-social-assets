@@ -1,0 +1,35 @@
+name: Sisu uptime check
+
+# Checks every 10 minutes that the app's server, its database and the website
+# answer. If any is down twice in a row (a minute apart), the run fails and
+# GitHub emails the account owner. Runs here because this repository is public,
+# so the checks cost no Actions minutes.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check Sisu
+        run: |
+          check() {
+            name="$1"; url="$2"; want="$3"
+            for attempt in 1 2; do
+              body=$(curl -sS -L --max-time 20 "$url" 2>&1) && echo "$body" | grep -q "$want" && { echo "OK    $name"; return 0; }
+              [ "$attempt" = 1 ] && sleep 60
+            done
+            echo "::error::DOWN  $name ($url)"
+            return 1
+          }
+          failed=0
+          check "App server"          https://api.thesisumindset.com/common/health   "Server is healthy" || failed=1
+          check "App server database" https://api.thesisumindset.com/common/settings '"success":true'   || failed=1
+          check "Website"             https://thesisumindset.com/                    "Sisu"              || failed=1
+          check "Admin panel"         https://admin.thesisumindset.com/              "SISU"              || failed=1
+          exit $failed
